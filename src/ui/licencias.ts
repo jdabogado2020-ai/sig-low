@@ -58,6 +58,8 @@ export const GRUPOS_LICENCIAS: GrupoLicencias[] = [
     intro: 'Licencia Apache-2.0. Se conservan la licencia y el archivo NOTICE de cada componente.',
     avisos: [
       { componente: 'pdf.js (pdfjs-dist, versión legacy)', version: '6.4.299', licencia: 'Apache-2.0', aviso: ['Copyright 2024 Mozilla Foundation. No se incluyen los recursos opcionales de pdf.js (fuentes estándar, cmaps ni wasm), que tienen otras licencias.', ...TEXTO_APACHE] },
+      { componente: 'tesseract.js-core (Tesseract OCR en WebAssembly)', version: '6.1.2', licencia: 'Apache-2.0', aviso: ["Tesseract OCR (motor de reconocimiento de texto) de Hewlett-Packard y Google, compilado a WebAssembly por el proyecto tesseract.js (naptha). Solo el wasm tesseract-core-simd-lstm.wasm y su cargador de JavaScript, sin modificar. Lee las páginas escaneadas de los PDF en el equipo.", ...TEXTO_APACHE] },
+      { componente: 'Datos de español de Tesseract (tessdata, @tesseract.js-data/spa)', version: '4.0.0 best_int (paquete 1.0.0)', licencia: 'Apache-2.0 (datos) y MIT (empaque)', aviso: ["Modelo de español spa (variante best_int) de tessdata 4.0.0 del proyecto Tesseract, Apache-2.0; empaquetado para npm por el proyecto tesseract.js bajo MIT. Archivo spa.traineddata.gz sin modificar.", ...TEXTO_APACHE] },
       { componente: '@huggingface/tokenizers', version: '0.2.0', licencia: 'Apache-2.0', aviso: ['Autor: Hugging Face. El paquete trae el texto completo de la Licencia Apache 2.0 sin línea de derechos de autor propia.', ...TEXTO_APACHE] },
       { componente: 'TypeScript', version: '6.0.3', licencia: 'Apache-2.0', aviso: ['Copyright Microsoft Corporation. Herramienta de compilación; no se distribuye dentro de la aplicación.', ...TEXTO_APACHE] },
     ],

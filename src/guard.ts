@@ -6,8 +6,8 @@
 // interruptor del service worker (si la guardia rompe una dependencia, se ajustan las rutas y la CSP sigue como barrera).
 // Cada reemplazo se aplica donde la API existe (un worker no tiene DOM, `window.open`, `sendBeacon` ni `share`) y queda
 // fijo: no se puede reescribir ni redefinir.
-// - `fetch`: solo `GET` al mismo origen, sin query ni cuerpo, a `/`, `/index.html` o bajo `/assets/`, `/ort/` y `/models/`
-//   (en `ner`: ORT-web y el modelo). Lo demás se rechaza con `TypeError`, como un fallo de red. La petición se arma una
+// - `fetch`: solo `GET` al mismo origen, sin query ni cuerpo, a `/`, `/index.html` o bajo `/assets/`, `/ort/`, `/models/` y
+//   `/ocr/` (en `ner`: ORT-web y el modelo; en `ocr`: el wasm de Tesseract y los datos de español). Lo demás se rechaza con `TypeError`, como un fallo de red. La petición se arma una
 //   sola vez (`new Request`) y es esa la que sale: lo que se comprueba es lo que se pide.
 // - `XMLHttpRequest`, `WebSocket`, `WebSocketStream`, `WebTransport` (B-26: al propio origen la CSP lo admite y sale por UDP,
 //   donde el SW no lo ve), `EventSource`, `fetchLater`, `window.open`, `document.open` (con tres argumentos abre una ventana
@@ -66,9 +66,9 @@ const PUBLICIDAD = ['joinAdInterestGroup', 'runAdAuction', 'browsingTopics'];
 const MARCOS = ['iframe', 'frame', 'object', 'embed'];
 const CON_REALM = ['HTMLIFrameElement', 'HTMLFrameElement', 'HTMLObjectElement'];
 const REALM = ['contentWindow', 'contentDocument'];
-/** Rutas que admite `fetch` (5.2.1): la app, su build, ORT-web y el modelo. */
+/** Rutas que admite `fetch` (5.2.1): la app, su build, ORT-web, el modelo y el motor de OCR (wasm y datos de español). */
 const RUTAS_EXACTAS = ['/', '/index.html'];
-const RUTAS_PREFIJO = ['/assets/', '/ort/', '/models/'];
+const RUTAS_PREFIJO = ['/assets/', '/ort/', '/models/', '/ocr/'];
 /** La única ruta que se registra como service worker (B-50). */
 const RUTA_SW = '/sw.js';
 

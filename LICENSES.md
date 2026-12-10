@@ -17,6 +17,8 @@ Este archivo reúne los avisos de las licencias de los componentes de terceros q
 | `@huggingface/tokenizers` | 0.2.0 | Apache-2.0 | Lee `tokenizer.json` del modelo; va en el build | `LICENSE` y sección 4.2 |
 | `onnxruntime-web` (solo `ort-wasm-simd-threaded.mjs` y `.wasm`, y el cargador de JavaScript) | 1.31.0-dev.20260914-8d85527a0 | MIT | Ejecuta el modelo en el navegador; va en el build | sección 4.1 |
 | `pdfjs-dist` (pdf.js, versión legacy) | 6.4.299 | Apache-2.0 | Lee el texto de los PDF; va en el build | `LICENSE` y sección 4.2 |
+| `tesseract.js-core` (Tesseract OCR en WebAssembly: solo `tesseract-core-simd-lstm.wasm` en `public/ocr/` y su cargador de JavaScript) | 6.1.2 | Apache-2.0 | Lee con OCR las páginas escaneadas de los PDF, en el equipo; va en el build | `LICENSE` y sección 4.2 |
+| Datos de español de Tesseract (`spa.traineddata`, best_int, de tessdata 4.0.0; paquete `@tesseract.js-data/spa`) | 4.0.0 (paquete 1.0.0) | Apache-2.0 (datos); MIT (empaque npm) | Modelo de español del OCR, `public/ocr/spa.traineddata.gz` sin modificar; va en el build | `LICENSE` y sección 4.2 |
 | core-js (dentro de pdf.js) | 3.50.0 | MIT | Reemplazos de funciones del lenguaje que pdf.js lleva en su paquete; va en el build | sección 4.1 |
 | Preact | 10.29.8 | MIT | Interfaz; va en el build | sección 4.1 |
 | fflate | 0.8.3 | MIT | Lectura y escritura de ZIP (`.docx`); va en el build | sección 4.1 |
@@ -224,10 +226,12 @@ Los componentes siguientes están bajo la Licencia Apache 2.0, cuyo texto comple
   > Licensed under the Apache License, Version 2.0 (the "License"); you may not use this file except in compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0. Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
   No se incluyen los recursos opcionales de pdf.js (fuentes estándar, cmaps ni wasm), que tienen otras licencias.
+- **tesseract.js-core 6.1.2.** Tesseract OCR (motor de reconocimiento de texto) de Hewlett-Packard y Google, compilado a WebAssembly por el proyecto tesseract.js (naptha). Solo el wasm `tesseract-core-simd-lstm.wasm` y su cargador de JavaScript, sin modificar. Lee las páginas escaneadas de los PDF en el equipo. El paquete trae el texto completo de la Licencia Apache 2.0 sin línea de derechos de autor propia. El wasm enlaza bibliotecas de terceros (al menos Leptonica, licencia tipo BSD); ver el pendiente 7 de la sección 8.
+- **Datos de español de Tesseract (tessdata 4.0.0, `spa` best_int).** Modelo de español `spa` (variante best_int) de tessdata 4.0.0 del proyecto Tesseract, Apache-2.0; empaquetado para npm por el proyecto tesseract.js bajo MIT. Archivo `spa.traineddata.gz` sin modificar.
 - **@huggingface/tokenizers 0.2.0.** Autor: Hugging Face. El paquete trae el texto completo de la Licencia Apache 2.0 sin línea de derechos de autor propia.
 - **GLiNER-X large, GLiNER-X base y mT5** (sección 2).
 
-Archivos `NOTICE` de estos componentes: `pdfjs-dist` y `@huggingface/tokenizers` no incluyen un archivo `NOTICE` en su paquete npm (comprobado en `node_modules`). Los de los modelos: ver sección 2.
+Archivos `NOTICE` de estos componentes: `pdfjs-dist`, `tesseract.js-core`, `@tesseract.js-data/spa` y `@huggingface/tokenizers` no incluyen un archivo `NOTICE` en su paquete npm (comprobado en `node_modules`). Los de los modelos: ver sección 2.
 
 ### 4.3 SIL Open Font License 1.1 (fuentes de la marca)
 
@@ -404,6 +408,8 @@ Vite 8.3.5 (MIT), TypeScript 6.0.3 (Apache-2.0), ESLint 10.13.0 y typescript-esl
 | 4 | ~~Titular y año del aviso de derechos de autor de `LICENSE`/`NOTICE`.~~ Resuelto por el dueño (D-08, 31-oct-2026): «Copyright 2026 Juan David Vergara Melo». | Dueño |
 | 5 | Revisión legal de las obligaciones de esta lista (Apache-2.0 con NOTICE, MIT, CC BY-SA 4.0 y licencia de los datos de los modelos). | Dueño |
 | 6 | Repetir `npm ls --omit=dev --all` contra el `package-lock.json` de la etiqueta `v1.0.0` y comparar con la sección 6. Avance (DOC-4, 1-nov-2026): las 35 entradas de producción del `package-lock.json` de esta rama coinciden en nombre y versión con las secciones 3, 4 y 6, y `npm ls --omit=dev --depth=0` da los mismos seis paquetes directos; falta repetirlo sobre la etiqueta. | Integrador (P0-5) |
+
+| 7 | OCR (10-dic-2026): confirmar las licencias y avisos de las bibliotecas que el wasm de tesseract.js-core 6.1.2 lleva enlazadas (Leptonica y las de imagen y compresión que use su build, por ejemplo zlib, libpng o libjpeg) y agregar sus textos a la sección 4 y a «Créditos y licencias» [VERIFICAR contra el repositorio de tesseract.js-core en la etiqueta v6.1.2]. | Integrador |
 
 ## 9. Cómo se comprobó este archivo
 

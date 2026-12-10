@@ -182,8 +182,8 @@ describe('T-IU-02 cobertura de 8.5: un mensaje para cada valor de las enumeracio
     expect(valoresDeUnion('MetadataCategory').length).toBe(19);
     for (const id of rango(401, 419)) expect(existe(id), id).toBe(true);
     const advertencias = valoresDeUnion('ParseWarningCode');
-    expect(advertencias.length).toBe(14);
-    for (const id of [...rango(301, 313), 'M-1325']) expect(existe(id), id).toBe(true);
+    expect(advertencias.length).toBe(15);
+    for (const id of [...rango(301, 313), 'M-1325', 'M-1326']) expect(existe(id), id).toBe(true);
     expect(DATA_TYPES.length).toBe(37);
     for (const id of rango(801, 800 + DATA_TYPES.length)) expect(existe(id), id).toBe(true);
   });

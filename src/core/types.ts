@@ -128,6 +128,7 @@ export type ParseWarningCode =
   | 'SMARTART_O_GRAFICO_NO_LEIDO' | 'MARCA_DE_AGUA' | 'NUMERACION_NO_RECONSTRUIDA' | 'OOXML_STRICT'
   | 'PAGINA_SIN_TEXTO'              // PDF: < pdfMinCharsPerPage caracteres no blancos
   | 'TEXTO_ILEGIBLE'                // PDF: proporción alta de U+FFFD o U+E000–U+F8FF
+  | 'TEXTO_OCR'                     // PDF: página sin capa de texto leída con OCR (Tesseract, pdf-ocr.ts); puede tener errores de lectura
   | 'ORDEN_LECTURA_PDF'
   | 'CONTENIDO_PDF_NO_LEIDO'        // contrato del integrador, 30-oct (P0-6a de PE-4, M-2): adjuntos, URI de enlaces y títulos de marcadores, solo contados
   | 'CARACTERES_CONTROL';           // se quitarán al exportar .docx
@@ -141,7 +142,7 @@ export interface IoLimits {
   maxXmlPartBytes: number;       // 15 728 640 (15 MiB); calibrar con el corpus (PE-2)
   timeoutMs: number;             // 15 000; calibrar (PE-1, PE-4)
   pdfMinCharsPerPage: number;    // 10
-  pdfMaxScannedRatio: number;    // 0,5: más de la mitad de páginas sin texto → PDF_SIN_CAPA_TEXTO
+  pdfMaxScannedRatio: number;    // 0,5: más de la mitad de páginas sin texto (aun después del OCR) → PDF_SIN_CAPA_TEXTO
 }
 
 // ===== Sección 6.4.1 Tramos, rótulos y validadores (bloque 7, línea 1146) =====

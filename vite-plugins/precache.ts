@@ -29,7 +29,7 @@ export const RUTA_LISTA = '/precache.json';
 export const TIPOS: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css',
   '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png',
-  '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
+  '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.gz': 'application/gzip',
 };
 
 /** Fuentes autoalojadas de la marca: rutas relativas a dist/ (scripts/check-dist.mjs fija además su SHA-256). */
@@ -44,6 +44,9 @@ export const FUENTES: readonly string[] = [
 export function clasificar(rel: string): 'precache' | 'fuera' | null {
   if (rel === 'index.html' || rel === 'tt-policy.js' || rel.startsWith('assets/')) return 'precache';
   if (rel === 'ort/ort-wasm-simd-threaded.mjs' || rel === 'ort/ort-wasm-simd-threaded.wasm') return 'precache';
+  // OCR (10-dic-2026): el wasm de Tesseract y los datos de español. En el precache: el SW solo sirve rutas conocidas y el OCR
+  // tiene que funcionar sin conexión (≈ 5 MB; check-dist fija su SHA-256).
+  if (rel === 'ocr/tesseract-core-simd-lstm.wasm' || rel === 'ocr/spa.traineddata.gz') return 'precache';
   // Fuentes de la marca (F1, SIL OFL 1.1): solo las cuatro de public/fonts/, que la hoja src/ui/fuentes.css pide por ruta fija.
   if (FUENTES.includes(rel)) return 'precache';
   if (rel === 'sw.js' || rel === '_headers' || rel === 'precache.json') return 'fuera';

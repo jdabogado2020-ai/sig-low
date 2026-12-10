@@ -284,6 +284,10 @@ export async function descargarPdfSalida(): Promise<ResumenSalidaFiel | null> {
       // A-20: las páginas no analizadas salen cubiertas; M-310 lo dice con sus números.
       const sinAnalizar = pdf.avisos.filter((a) => a.page !== undefined).map((a) => a.page as number);
       if (sinAnalizar.length > 0) avisos.push({ id: 'M-310', params: { paginas: [...new Set(sinAnalizar)].sort((a, b) => a - b).join(', ') }, rol: 'alert' });
+      // OCR: las páginas escaneadas salen como imagen con recuadros; un dato mal leído por el OCR quedaría a la vista (M-1326).
+      const porOcr = [...new Set(v.doc.warnings.filter((w) => w.code === 'TEXTO_OCR' && w.page !== undefined).map((w) => w.page as number))]
+        .filter((n) => !pdf.paginasCubiertas.some((c) => c.page === n)).sort((a, b) => a - b);
+      if (porOcr.length > 0) avisos.push({ id: 'M-1326', params: { paginas: porOcr.join(', ') }, rol: 'alert' });
     }
     // F3: el PDF tachado es imagen con recuadros (M-2293); el de texto, M-88. M-122: imágenes de las páginas que salen (V-56), M-2294.
     if (resumen.fiel && resumen.imagenes > 0) avisos.push({ id: 'M-2294', params: { n: resumen.imagenes }, rol: 'alert' });

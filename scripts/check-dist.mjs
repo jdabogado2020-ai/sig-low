@@ -31,6 +31,22 @@ const ORT_ARCHIVOS = {
   'ort-wasm-simd-threaded.wasm': '06ba057753da3847e4c24f02d91ab133455b0817c69a44993a9a53a2146df9e3',
 };
 const WASM_PERMITIDO = 'ort-wasm-simd-threaded.wasm';
+
+// OCR (10-dic-2026): Tesseract (tesseract.js-core 6.1.2, Apache-2.0) y el modelo de español best_int de tessdata 4.0.0
+// (@tesseract.js-data/spa 1.0.0; datos Apache-2.0, empaque MIT), copiados tal cual a public/ocr/. Como ORT: solo estos dos
+// archivos, con su SHA-256 igual al del paquete instalado Y al fijado aquí, y con las versiones aprobadas.
+const OCR_VERSIONES_APROBADAS = { 'tesseract.js-core': '6.1.2', '@tesseract.js-data/spa': '1.0.0' };
+const OCR_ARCHIVOS = {
+  'tesseract-core-simd-lstm.wasm': { sha: '187d76742dfc0d8929f0b49a619f145bb6370730776c7bd0d3e20c6b2098808d', paquete: ['tesseract.js-core', 'tesseract-core-simd-lstm.wasm'] },
+  'spa.traineddata.gz': { sha: '40be52f97b5d4eb7460073dc1f94cd546b27150333c0bf854ed7e7132db6bceb', paquete: ['@tesseract.js-data/spa', '4.0.0_best_int', 'spa.traineddata.gz'] },
+};
+// Worker `ocr`: lleva empaquetado el cargador de Emscripten de tesseract.js-core, con código de reserva que nunca se alcanza
+// (el wasm entra como bytes por `wasmBinary` y los datos por su FS en memoria): `fetch(` de instantiateStreaming más el propio
+// de /ocr/, `XMLHttpRequest` ×8 del cargador síncrono y de createLazyFile (la guardia del worker lo reemplaza de todos modos), `console` de print/printErr por defecto (aquí reemplazados) y una
+// comparación `indexOf("blob:")` que excluye esas URL. Solo con estos topes, por nombre y por contener /ocr/, y con la versión
+// de tesseract.js-core aprobada.
+const esWorkerOcr = (r, t) => /^assets\/ocr\.worker-[\w-]+\.js$/.test(r) && t.includes('/ocr/');
+const TOPES_WORKER_OCR = { fetch: 3, XMLHttpRequest: 8, console: 2, 'console-ref': 4, 'blob:': 1 };
 const esOrtMjs = (r) => r === 'ort/ort-wasm-simd-threaded.mjs';
 
 // Fuentes autoalojadas de la marca Vergara Melo · Abogado (F1, SIL OFL 1.1; src/ui/fuentes.css y LICENSES.md). Datos binarios: no
@@ -107,7 +123,7 @@ const REGLAS_GUARDIA = new Set([
   'XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'WebTransport', 'EventSource', 'sendBeacon', 'WebRTC', 'fetchLater', 'voz',
   'xslt', 'pip-documento', 'publicidad',
 ]);
-const esWorkerPropio = (r) => /^assets\/(?:detect|io|ner)\.worker-[\w-]+\.js$/.test(r);
+const esWorkerPropio = (r) => /^assets\/(?:detect|io|ner|ocr)\.worker-[\w-]+\.js$/.test(r);
 
 const PROHIBIDOS = [
   ['console', /\bconsole\s*\.\s*[a-z]+/g],
@@ -219,6 +235,7 @@ const RUTAS_MUESTRA = ['/', '/index.html', '/sw.js', '/assets/x.js', '/ort/ort-w
 const DEPENDENCIAS_APROBADAS = {
   '@huggingface/tokenizers': '0.2.0', '@xmldom/xmldom': '0.9.12', fflate: '0.8.3',
   'onnxruntime-web': ORT_VERSION_APROBADA, 'pdfjs-dist': PDFJS_VERSION_APROBADA, preact: '10.29.8',
+  'tesseract.js-core': OCR_VERSIONES_APROBADAS['tesseract.js-core'], '@tesseract.js-data/spa': OCR_VERSIONES_APROBADAS['@tesseract.js-data/spa'],
 };
 const LOCKFILE_EJECUCION = [
   '@huggingface/tokenizers@0.2.0', '@napi-rs/canvas@1.0.13', '@napi-rs/canvas-android-arm64@1.0.13',
@@ -230,6 +247,7 @@ const LOCKFILE_EJECUCION = [
   '@protobufjs/pool@1.1.0', '@protobufjs/utf8@1.1.2', '@types/node@26.6.6', '@xmldom/xmldom@0.9.12', 'fflate@0.8.3',
   'flatbuffers@25.9.23', 'guid-typescript@1.0.9', 'long@5.3.2', 'onnxruntime-common@1.31.0-dev.20260911-2a43ec07e',
   `onnxruntime-web@${ORT_VERSION_APROBADA}`, `pdfjs-dist@${PDFJS_VERSION_APROBADA}`, 'platform@1.3.6', 'preact@10.29.8',
+  'tesseract.js-core@6.1.2', '@tesseract.js-data/spa@1.0.0',
   'protobufjs@7.6.6', 'undici-types@8.9.0',
 ];
 // Paquetes de ejecución con script de instalación: no corren nunca (`npm ci --ignore-scripts`, V-06), pero se fijan.
@@ -254,7 +272,8 @@ for (const p of archivos) {
   const r = rel(p);
   const s = statSync(p).size;
   if (s > MAX) fallar(`${r}: tamaño ${s} B supera 25 MiB`);
-  if (extname(p) === '.wasm' && basename(p) !== WASM_PERMITIDO) fallar(`${r}: wasm no permitido`);
+  if (extname(p) === '.wasm' && basename(p) !== WASM_PERMITIDO && r !== 'ocr/tesseract-core-simd-lstm.wasm') fallar(`${r}: wasm no permitido`);
+  if (r.startsWith('ocr/') && !Object.hasOwn(OCR_ARCHIVOS, r.slice(4))) fallar(`${r}: archivo no permitido en ocr/`);
   if (r.endsWith('.map')) fallar(`${r}: mapa de fuentes`);
   if (/asyncify|jsep|jspi/i.test(r)) fallar(`${r}: variante de ORT no permitida (asyncify, jsep, jspi)`);
   if (/(^|\/)(standard_fonts|cmaps|iccs|wasm)\//.test(r)) fallar(`${r}: recursos de pdf.js que el lector no usa`);
@@ -299,6 +318,11 @@ for (const p of archivos) {
     if (r === 'sw.js' && nombre === 'fetch' && n <= 1) continue; // el interruptor de red (3.2): una sola salida, verificada
     if (esWorkerNer(r, t) && Object.hasOwn(TOPES_WORKER_NER, nombre)) {
       if (n > TOPES_WORKER_NER[nombre]) fallar(`${r}: ${nombre} ×${n} fuera de la excepción aprobada (tope ${TOPES_WORKER_NER[nombre]})`);
+      continue;
+    }
+    if (esWorkerOcr(r, t) && Object.hasOwn(TOPES_WORKER_OCR, nombre)) {
+      if (versionDe('tesseract.js-core') !== OCR_VERSIONES_APROBADAS['tesseract.js-core']) fallar(`${r}: versión de tesseract.js-core distinta de la aprobada; revisar las excepciones`);
+      else if (n > TOPES_WORKER_OCR[nombre]) fallar(`${r}: ${nombre} ×${n} fuera de la excepción aprobada (tope ${TOPES_WORKER_OCR[nombre]})`);
       continue;
     }
     if (esChunkOrt(r, t) && Object.hasOwn(TOPES_CHUNK_ORT, nombre)) {
@@ -355,6 +379,20 @@ for (const [nombre, fijado] of Object.entries(ORT_ARCHIVOS)) {
   const delPaquete = join('node_modules', 'onnxruntime-web', 'dist', nombre);
   if (hash !== fijado) fallar(`ort/${nombre}: sha256 distinto del fijado`);
   if (!existsSync(delPaquete) || sha256(readFileSync(delPaquete)) !== hash) fallar(`ort/${nombre}: sha256 distinto del paquete instalado`);
+}
+
+// ===== OCR: los dos archivos, idénticos al paquete y a los fijados =====
+for (const [paquete, version] of Object.entries(OCR_VERSIONES_APROBADAS)) {
+  const v = versionDe(paquete);
+  if (v !== version) fallar(`ocr: ${paquete} ${v ?? 'no instalado'} distinto de ${version}`);
+}
+for (const [nombre, { sha, paquete }] of Object.entries(OCR_ARCHIVOS)) {
+  const enDist = join(DIR, 'ocr', nombre);
+  if (!existsSync(enDist)) { fallar(`ocr/${nombre}: falta`); continue; }
+  const hash = sha256(readFileSync(enDist));
+  const delPaquete = join('node_modules', ...paquete);
+  if (hash !== sha) fallar(`ocr/${nombre}: sha256 distinto del fijado`);
+  if (!existsSync(delPaquete) || sha256(readFileSync(delPaquete)) !== hash) fallar(`ocr/${nombre}: sha256 distinto del paquete instalado`);
 }
 
 // ===== Fuentes de la marca (F1): solo las cuatro de fonts/, con el SHA-256 fijado =====

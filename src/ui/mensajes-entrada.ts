@@ -28,6 +28,9 @@ registrarMensajes({
   'M-1324': 'Estado de cada etapa',
   // CONTENIDO_PDF_NO_LEIDO (contrato del integrador, 30-oct): 8.5.3 aún no le asigna mensaje.
   'M-1325': 'El PDF tiene adjuntos, vínculos o índices ({n}) cuyo contenido Sig-Low no lee. Revíselos en el original.',
+  // OCR (10-dic-2026): páginas escaneadas leídas con Tesseract en el equipo (TEXTO_OCR), y el PDF que ni así tiene texto.
+  'M-1326': 'Las páginas {paginas} son imágenes escaneadas y se leyeron con reconocimiento de texto (OCR), sin salir de su equipo. El OCR puede leer mal un nombre o un número: revise esas páginas con cuidado antes de descargar.',
+  'M-1327': 'No se pudo leer el texto de este PDF escaneado: el reconocimiento de texto (OCR) no encontró texto en más de la mitad de sus páginas. Pruebe con un escaneo más nítido o pegue el texto.',
 });
 
 export const E = {

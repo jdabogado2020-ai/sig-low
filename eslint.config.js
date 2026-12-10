@@ -19,8 +19,8 @@ const sintaxis = (permitirFetch) => [
   { selector: "MemberExpression[property.name='open'][object.name=/^(window|self|globalThis)$/]", message: 'F-01: prohibido window.open.' },
   { selector: `MemberExpression[property.name=/^(${[...RED, ...ALMACEN].join('|')})$/]`, message: 'F-01/F-06: API prohibida.' },
   ...(permitirFetch ? [] : [
-    { selector: "CallExpression[callee.name='fetch']", message: 'F-01: fetch( solo en ner.worker.ts, pdf-read.ts y sw.ts.' },
-    { selector: "MemberExpression[property.name='fetch']", message: 'F-01: fetch( solo en ner.worker.ts, pdf-read.ts y sw.ts.' },
+    { selector: "CallExpression[callee.name='fetch']", message: 'F-01: fetch( solo en ner.worker.ts, ocr.worker.ts, pdf-read.ts y sw.ts.' },
+    { selector: "MemberExpression[property.name='fetch']", message: 'F-01: fetch( solo en ner.worker.ts, ocr.worker.ts, pdf-read.ts y sw.ts.' },
   ]),
 ];
 
@@ -34,7 +34,7 @@ const reglas = (permitirFetch) => ({
   'no-restricted-syntax': sintaxis(permitirFetch),
 });
 
-const FETCH_PERMITIDO = ['src/workers/ner.worker.ts', 'src/io/pdf-read.ts', 'src/sw.ts'];
+const FETCH_PERMITIDO = ['src/workers/ner.worker.ts', 'src/workers/ocr.worker.ts', 'src/io/pdf-read.ts', 'src/sw.ts'];
 
 export default tseslint.config(
   { ignores: ['**/*', '!src/', '!src/**'] },

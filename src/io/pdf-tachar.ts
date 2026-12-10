@@ -10,6 +10,8 @@
 // Fallas seguras (A-20, P0-6a): una página excluida, sin capa de texto (escaneada, o con menos de `pdfMinCharsPerPage` caracteres
 // útiles), con texto ilegible o cuyo mapa no se pudo armar se cubre entera, sin dibujar el original; vuelve en `paginasCubiertas`
 // y, las no analizadas, en `avisos` (M-310). Las imágenes de las páginas que salen se cuentan (`imagenes`, M-122).
+// Páginas escaneadas leídas con OCR (`TEXTO_OCR`, 10-dic-2026): se vuelven a reconocer (pdf-ocr.ts) y los recuadros van sobre las
+// cajas de las palabras; si el texto reconocido no es el analizado, o no hay OCR, la página sale cubierta (`sin_mapa`).
 // Corre en el hilo principal (necesita un lienzo); errores solo con ErrorCode. Las anotaciones y los formularios no se dibujan.
 import { SiglowError } from '../core/types';
 import type { DetectionId, DocumentModel, IoLimits, ParseWarning, RenderedOutput } from '../core/types';
@@ -17,6 +19,8 @@ import { cambiosDe } from './docx-write-fiel';
 import { IO_LIMITS_POR_DEFECTO, LecturaCancelada } from './io-client';
 import { codigoPdf, crearWorkerPdfjs, textoDePagina } from './pdf-read';
 import type { PiezaPdf } from './pdf-read';
+import { crearMotorOcrNavegador, reconocerPagina, recuadrosOcr, textoDeOcr } from './pdf-ocr';
+import type { MotorOcr } from './pdf-ocr';
 import { descargarPdf, pdfDeImagenes } from './pdf-write';
 import type { PaginaImagen } from './pdf-write';
 import { nombreDescarga } from './txt-write';
@@ -66,6 +70,8 @@ export interface TacharDeps {
   /** `null` = sin worker propio (pdf.js usa el simulado). */
   crearWorker?: () => { terminate(): void } | null;
   crearLienzo?: (ancho: number, alto: number) => Lienzo;
+  /** OCR de las páginas que el lector leyó así (`TEXTO_OCR`); `null` = sin OCR: esas páginas salen cubiertas (`sin_mapa`). */
+  crearMotorOcr?: () => MotorOcr | null;
 }
 export interface OpcionesTachado {
   /** Píxeles por punto (2 ≈ 144 ppp). */
@@ -270,6 +276,13 @@ export async function tacharPaginas(original: Uint8Array, doc: DocumentModel, ou
   let tarea: { destroy(): Promise<void> | void } | undefined;
   let workerPdfjs: { destroy(): void } | undefined;
   let worker: { terminate(): void } | null = null;
+  let motor: MotorOcr | null | false | undefined;
+  const motorOcr = (): MotorOcr | null => {
+    if (motor === undefined) {
+      try { motor = (deps.crearMotorOcr ?? crearMotorOcrNavegador)() ?? false; } catch { motor = false; }
+    }
+    return motor === false ? null : motor;
+  };
   // pdf.js toma la propiedad de lo que recibe: una copia que se pone en cero al terminar; el original no se toca.
   const datos = original.slice();
   try {
@@ -290,7 +303,7 @@ export async function tacharPaginas(original: Uint8Array, doc: DocumentModel, ou
     const total = pdf.numPages;
     const r: ResultadoTachado = { avisos: [], paginasCubiertas: [], imagenes: 0, paginasConImagenes: [] };
     const partes = new Map(doc.parts.filter((p) => p.kind === 'pagina_pdf' && p.page !== undefined).map((p) => [p.page as number, p]));
-    const avisoDe = (code: 'PAGINA_SIN_TEXTO' | 'TEXTO_ILEGIBLE', n: number): ParseWarning | undefined =>
+    const avisoDe = (code: 'PAGINA_SIN_TEXTO' | 'TEXTO_ILEGIBLE' | 'TEXTO_OCR', n: number): ParseWarning | undefined =>
       doc.warnings.find((w) => w.code === code && w.page === n);
     const codigosImagen = new Set(OPERADORES_IMAGEN.map((k) => lib.OPS?.[k]).filter((v): v is number => typeof v === 'number'));
     for (let n = 1; n <= total; n++) {
@@ -316,6 +329,29 @@ export async function tacharPaginas(original: Uint8Array, doc: DocumentModel, ou
           r.avisos.push({ code: 'TEXTO_ILEGIBLE', page: n, count: avisoDe('TEXTO_ILEGIBLE', n)?.count ?? 1 });
         } else if (sec === undefined) {
           motivo = 'excluida';
+        } else if (avisoDe('TEXTO_OCR', n) !== undefined) {
+          // Página escaneada leída con OCR: se reconoce otra vez (mismo dibujo, mismo resultado) para saber dónde está cada palabra.
+          // Si el texto no es el analizado o no hay OCR, la página sale cubierta: lo que no se puede ubicar no sale.
+          const m = motorOcr();
+          let recuadros: ReturnType<typeof recuadrosOcr<DetectionId>> = null;
+          if (m !== null) {
+            const { palabras, escala: escOcr } = await reconocerPagina(pagina, m, { crearLienzo, modoAnotaciones: lib.AnnotationMode.DISABLE });
+            if (cancelado()) throw new LecturaCancelada();
+            const leida = textoDeOcr(palabras);
+            if (leida.texto === parte.text) recuadros = recuadrosOcr(palabras, leida.piezas, cambiosDe(parte, sec), escala / escOcr);
+          }
+          if (recuadros === null) motivo = 'sin_mapa';
+          else {
+            await pagina.render({ canvasContext: lienzo.ctx, canvas: lienzo.canvas, viewport: vista, annotationMode: lib.AnnotationMode.DISABLE }).promise;
+            for (const x of recuadros) {
+              const esquinas: Punto[] = [[x.x, x.y], [x.x + x.w, x.y], [x.x + x.w, x.y + x.h], [x.x, x.y + x.h]];
+              const rec: Recuadro = x.det === undefined ? { esquinas, etiqueta: x.etiqueta } : { esquinas, etiqueta: x.etiqueta, det: x.det };
+              pintar(lienzo.ctx, rec);
+              zonas.push(zonaDe(rec));
+            }
+            // La página escaneada no cuenta para M-122 («Sig-Low no revisa imágenes»): su texto sí se analizó. El aviso que le
+            // toca es M-1326 (TEXTO_OCR): el OCR puede leer mal un dato y ese dato saldría a la vista fuera de los recuadros.
+          }
         } else {
           const { items, styles } = await pagina.getTextContent();
           const leida = textoDePagina(items);
@@ -349,6 +385,7 @@ export async function tacharPaginas(original: Uint8Array, doc: DocumentModel, ou
     try { void Promise.resolve(tarea?.destroy()).catch(() => undefined); } catch { /* sin efecto */ }
     try { workerPdfjs?.destroy(); } catch { /* sin efecto */ }
     try { worker?.terminate(); } catch { /* sin efecto */ }
+    if (motor) { try { motor.cerrar(); } catch { /* sin efecto */ } }
     if (datos.byteLength > 0) datos.fill(0);
   }
 }

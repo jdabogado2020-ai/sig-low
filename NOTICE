@@ -16,6 +16,12 @@ Avisos que las licencias exigen conservar:
     Incluye core-js 3.50.0, MIT: © 2013–2025 Denis Pushkarev (zloirock.ru),
     2025–2026 CoreJS Company (core-js.io).
 
+  tesseract.js-core 6.1.2 (Tesseract OCR en WebAssembly)
+    Tesseract OCR: Hewlett-Packard y Google. Compilado a WebAssembly por el
+    proyecto tesseract.js (naptha). Apache License 2.0.
+    Datos de español spa (best_int) de tessdata 4.0.0, Apache License 2.0;
+    paquete @tesseract.js-data/spa 1.0.0, MIT License.
+
   @huggingface/tokenizers 0.2.0
     Hugging Face. Apache License 2.0.
 

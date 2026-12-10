@@ -77,6 +77,13 @@ function correr(c: Caso = {}): Promise<{ salida: number; texto: string }> {
     enlazar(join(REPO, 'public/ort', f), join(dist, 'ort', f));
   }
   for (const f of readdirSync(join(REPO, 'public/fonts'))) enlazar(join(REPO, 'public/fonts', f), join(dist, 'fonts', f));
+  // OCR (10-dic-2026): los dos archivos de public/ocr/ con el paquete del que salen y su versión.
+  escribir(join(base, 'node_modules/tesseract.js-core/package.json'), JSON.stringify({ name: 'tesseract.js-core', version: '6.1.2' }));
+  escribir(join(base, 'node_modules/@tesseract.js-data/spa/package.json'), JSON.stringify({ name: '@tesseract.js-data/spa', version: '1.0.0' }));
+  for (const [f, enPaquete] of [['tesseract-core-simd-lstm.wasm', 'tesseract.js-core'], ['spa.traineddata.gz', '@tesseract.js-data/spa/4.0.0_best_int']] as const) {
+    enlazar(join(REPO, 'node_modules', enPaquete, f), join(base, 'node_modules', enPaquete, f));
+    enlazar(join(REPO, 'public/ocr', f), join(dist, 'ocr', f));
+  }
   const html = readFileSync(join(REPO, 'index.html'), 'utf8').replace(
     '<script type="module" src="/src/main.tsx"></script>', `<script type="module" crossorigin src="/${ENTRADA}"></script>`);
   escribir(join(dist, 'index.html'), c.html ? c.html(html) : html);
@@ -548,7 +555,7 @@ describe.concurrent('T-CD-04 dependencias fijadas', () => {
   it('las versiones son las de la sección 4 (4.1 ejecución, 4.4 construcción y pruebas)', async () => {
     const todas = { ...pkg.dependencies, ...pkg.devDependencies };
     for (const [k, v] of Object.entries(SECCION_4)) expect(todas[k], k).toBe(v);
-    expect(Object.keys(pkg.dependencies).sort()).toEqual(['@huggingface/tokenizers', '@xmldom/xmldom', 'fflate', 'onnxruntime-web', 'pdfjs-dist', 'preact']);
+    expect(Object.keys(pkg.dependencies).sort()).toEqual(['@huggingface/tokenizers', '@tesseract.js-data/spa', '@xmldom/xmldom', 'fflate', 'onnxruntime-web', 'pdfjs-dist', 'preact', 'tesseract.js-core']);
   });
 
   it('el lockfile (v3) refleja package.json, y lo instalado en node_modules es lo del lockfile', async () => {

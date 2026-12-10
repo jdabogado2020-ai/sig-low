@@ -2,6 +2,9 @@
 // Corre en el hilo principal como adaptador sobre el worker de pdf.js: tiempo límite con loadingTask.destroy() (6.11.6),
 // cancelación por AbortSignal y errores solo con ErrorCode (INV-W01, INV-W02): nunca se lee `message` ni `stack`.
 // Texto canónico (6.1.1): una `pagina_pdf` por página y una `anotacion_pdf` por anotación con contenido.
+// OCR (10-dic-2026): una página sin capa de texto se dibuja y se lee con Tesseract en el equipo (pdf-ocr.ts); su parte lleva el
+// texto reconocido y el aviso `TEXTO_OCR`. Sin OCR, o si falla, queda como antes (PAGINA_SIN_TEXTO y, sobre el umbral,
+// PDF_SIN_CAPA_TEXTO).
 // Autores, metadatos y XMP solo se cuentan en el inventario (V-39); ningún valor sale del lector (INV-D03, INV-D04).
 import { SiglowError } from '../core/types';
 import type {
@@ -10,6 +13,11 @@ import type {
 import { LecturaCancelada } from './io-client';
 import { canonico, randomIds } from './txt-read';
 import { documentoParaPdfjs } from '../nodos-propios';
+import { crearMotorOcrNavegador, reconocerPagina, textoDeOcr } from './pdf-ocr';
+import type { CrearLienzoOcr, MotorOcr } from './pdf-ocr';
+
+/** Tiempo extra por página leída con OCR (se suma al límite de lectura cada vez que empieza una): Tesseract tarda segundos por página. */
+export const TIEMPO_OCR_POR_PAGINA_MS = 120_000;
 
 /** Proporción de caracteres ilegibles (U+FFFD o U+E000–U+F8FF) de una página a partir de la cual se avisa. [VERIFICAR y calibrar con un PDF sin ToUnicode real] */
 export const UMBRAL_ILEGIBLE = 0.2;
@@ -22,6 +30,9 @@ export interface PdfPagina {
   getTextContent(): Promise<{ items: ReadonlyArray<unknown> }>;
   getAnnotations(opts: { intent: string }): Promise<ReadonlyArray<unknown>>;
   cleanup(): unknown;
+  /** Para dibujar la página que va al OCR. */
+  getViewport?(o: { scale: number }): { width: number; height: number };
+  render?(p: Record<string, unknown>): { promise: Promise<unknown> };
 }
 export interface PdfDocumento {
   numPages: number;
@@ -37,6 +48,7 @@ export interface PdfWorkerPdfjs { destroy(): void }
 export interface PdfjsLib {
   getDocument(params: Record<string, unknown>): PdfTarea;
   PDFWorker: new (params: { port: unknown }) => PdfWorkerPdfjs;
+  AnnotationMode?: { DISABLE: number };
 }
 
 /** Worker de módulo del mismo origen (F-09): Vite lo emite como archivo propio en /assets/ (PD-1 lo agrega al precache). */
@@ -54,6 +66,9 @@ export interface PdfDeps {
   cargarPdfjs?: () => Promise<PdfjsLib>;
   /** `null` = sin worker propio (pdf.js usa el simulado). */
   crearWorker?: () => { terminate(): void } | null;
+  /** Motor de OCR para las páginas sin capa de texto; `null` = sin OCR (fuera del navegador, o si no se pudo crear). */
+  crearMotorOcr?: () => MotorOcr | null;
+  crearLienzo?: CrearLienzoOcr;
 }
 
 // ---------- Utilidades ----------
@@ -247,11 +262,15 @@ export function crearReadPdf(deps: PdfDeps = {}): ReadPdfFn {
     let terminado = false;
     let temporizador: ReturnType<typeof setTimeout> | undefined;
     let alAbortar: (() => void) | undefined;
+    let vencer: (() => void) | undefined;
+    /** El OCR se crea con la primera página que lo necesita; `false` = no hay o falló (las páginas sin texto quedan sin texto). */
+    let motor: MotorOcr | null | false | undefined;
 
     const liberar = (): void => {
       terminado = true;
       if (temporizador !== undefined) clearTimeout(temporizador);
       if (alAbortar !== undefined) signal.removeEventListener('abort', alAbortar);
+      if (motor) { try { motor.cerrar(); } catch { /* sin efecto */ } }
       // No se espera: si el worker de pdf.js está atascado, destroy() nunca respondería.
       try { void Promise.resolve(tarea?.destroy()).catch(() => undefined); } catch { /* sin efecto */ }
       try { workerPdfjs?.destroy(); } catch { /* sin efecto */ }
@@ -263,11 +282,23 @@ export function crearReadPdf(deps: PdfDeps = {}): ReadPdfFn {
 
     // Vence el tiempo o se cancela: rechaza la carrera; el `finally` destruye la tarea.
     const parada = new Promise<never>((_, rechazar) => {
-      temporizador = setTimeout(() => { rechazar(new SiglowError('TIEMPO_AGOTADO')); }, limits.timeoutMs);
+      vencer = (): void => { rechazar(new SiglowError('TIEMPO_AGOTADO')); };
+      temporizador = setTimeout(vencer, limits.timeoutMs);
       alAbortar = (): void => { rechazar(new LecturaCancelada()); };
       signal.addEventListener('abort', alAbortar, { once: true });
     });
     parada.catch(() => undefined);
+    /** Cada página que va al OCR vuelve a dar el límite de lectura más el tiempo del OCR. */
+    const darTiempoOcr = (): void => {
+      if (temporizador !== undefined) clearTimeout(temporizador);
+      if (vencer !== undefined) temporizador = setTimeout(vencer, limits.timeoutMs + TIEMPO_OCR_POR_PAGINA_MS);
+    };
+    const motorOcr = (): MotorOcr | null => {
+      if (motor === undefined) {
+        try { motor = (deps.crearMotorOcr ?? crearMotorOcrNavegador)() ?? false; } catch { motor = false; }
+      }
+      return motor === false ? null : motor;
+    };
 
     const extraer = async (): Promise<DocumentModel> => {
       if (bytes.byteLength === 0) throw new SiglowError('ARCHIVO_VACIO');
@@ -312,8 +343,34 @@ export function crearReadPdf(deps: PdfDeps = {}): ReadPdfFn {
         if (terminado) throw new LecturaCancelada();
         const pagina = await pdf.getPage(n);
         const { items } = await pagina.getTextContent();
-        const { texto, saltosOrden } = textoDePagina(items);
-        const utiles = sinBlancos(texto);
+        let { texto, saltosOrden } = textoDePagina(items);
+        let utiles = sinBlancos(texto);
+        // Página sin capa de texto (escaneada): se lee con OCR. Si el OCR no está o falla, queda como página sin texto.
+        let porOcr = false;
+        if (utiles < limits.pdfMinCharsPerPage && pagina.getViewport !== undefined && pagina.render !== undefined) {
+          const m = motorOcr();
+          if (m !== null) {
+            darTiempoOcr();
+            try {
+              const { palabras } = await reconocerPagina({ getViewport: pagina.getViewport.bind(pagina), render: pagina.render.bind(pagina) }, m, {
+                ...(deps.crearLienzo !== undefined ? { crearLienzo: deps.crearLienzo } : {}),
+                ...(lib.AnnotationMode !== undefined ? { modoAnotaciones: lib.AnnotationMode.DISABLE } : {}),
+              });
+              if (terminado) throw new LecturaCancelada();
+              const leido = textoDeOcr(palabras).texto;
+              if (sinBlancos(leido) >= limits.pdfMinCharsPerPage) {
+                texto = leido;
+                utiles = sinBlancos(leido);
+                saltosOrden = 0;
+                porOcr = true;
+              }
+            } catch (e) {
+              if (e instanceof LecturaCancelada || terminado) throw new LecturaCancelada();
+              try { m.cerrar(); } catch { /* sin efecto */ }
+              motor = false; // el motor falló: no se reintenta en las páginas siguientes
+            }
+          }
+        }
         let partId: PartId | undefined;
         if (utiles > 0) {
           partId = ids.next('prt') as PartId;
@@ -321,6 +378,7 @@ export function crearReadPdf(deps: PdfDeps = {}): ReadPdfFn {
             id: partId, docId: ctx.docId, kind: 'pagina_pdf', label: `Página ${n}`, order: 0,
             index: partesPagina.length + 1, page: n, text: texto, included: true,
           });
+          if (porOcr) advertencias.push({ code: 'TEXTO_OCR', partId, page: n, count: 1 });
         }
         if (utiles < limits.pdfMinCharsPerPage) {
           paginasSinTexto++;
