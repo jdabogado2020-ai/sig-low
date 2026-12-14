@@ -1144,12 +1144,14 @@ test.describe('T-PV-05 PDF de punta a punta en la app (PE-4-r2)', () => {
     await expect(page.locator('body')).not.toContainText('Capitulo Ejemplo');
   });
 
-  test('T-PV-05 PDF escaneado y PDF con contraseña: M-54 y M-55, sin pedir la contraseña', async ({ page }) => {
+  // Con OCR (10-dic-2026) el escaneado pasa por el reconocimiento de texto; el fixture no tiene texto legible, así que el
+  // rechazo es M-1327 (antes M-54, «Sig-Low no lee imágenes»). Lleva más tiempo: arranca el motor de OCR.
+  test('T-PV-05 PDF escaneado y PDF con contraseña: M-1327 y M-55, sin pedir la contraseña', async ({ page }) => {
     await irAEntrada(page);
     await cargarArchivo(page, 'Escaneado de Prueba.pdf', pdfFixture('pdf-escaneado.pdf'), 'application/pdf');
     await expect(alertaEntrada(page)).toHaveText(
-      'Este PDF parece escaneado: más de la mitad de sus páginas no tienen texto seleccionable. Sig-Low no lee imágenes. Use un PDF con texto o pegue el texto.',
-      { timeout: 20_000 },
+      'No se pudo leer el texto de este PDF escaneado: el reconocimiento de texto (OCR) no encontró texto en más de la mitad de sus páginas. Pruebe con un escaneo más nítido o pegue el texto.',
+      { timeout: 60_000 },
     );
     await cargarArchivo(page, 'Protegido de Prueba.pdf', pdfFixture('pdf-con-contrasena.pdf'), 'application/pdf');
     await expect(alertaEntrada(page)).toHaveText(
