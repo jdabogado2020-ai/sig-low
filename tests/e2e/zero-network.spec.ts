@@ -667,12 +667,16 @@ test.describe('fase pdf', () => {
     expect(s.vigilante.peticiones.filter((q) => /^(data|blob):/.test(q.url))).toEqual([]); // el worker de pdf.js es un archivo propio, nunca blob:
     expect(s.vigilante.consola).toEqual([]); // esta fase no admite ningún mensaje, ni de `log`
     // Todo al mismo origen: solo rutas del build, el worker de pdf.js como archivo propio (nunca blob:) y los PDF, sin query.
+    // OCR (v1.2.0): las páginas sin texto de pdf-escaneado.pdf y pdf-pagina-sin-texto.pdf pasan por el worker de OCR, que pide
+    // sus dos archivos de /ocr/ (el motor y los datos de español) al mismo origen.
     const registro = a.app.peticiones();
     for (const x of registro) {
       expect(x.m).toBe('GET');
-      expect(x.u, x.u).toMatch(/^\/(pdf\.html|tt-policy\.js|assets\/[A-Za-z0-9._-]+\.js|fixtures\/pdf-[a-z-]+\.pdf)$/);
+      expect(x.u, x.u).toMatch(/^\/(pdf\.html|tt-policy\.js|assets\/[A-Za-z0-9._-]+\.js|fixtures\/pdf-[a-z-]+\.pdf|ocr\/(tesseract-core-simd-lstm\.wasm|spa\.traineddata\.gz))$/);
     }
     expect(registro.some((x) => /^\/assets\/pdf\.worker-[A-Za-z0-9_-]+\.js$/.test(x.u))).toBe(true);
+    expect(registro.some((x) => /^\/assets\/ocr\.worker-[A-Za-z0-9_-]+\.js$/.test(x.u))).toBe(true);
+    expect([...new Set(registro.filter((x) => x.u.startsWith('/ocr/')).map((x) => x.u))].sort()).toEqual(['/ocr/spa.traineddata.gz', '/ocr/tesseract-core-simd-lstm.wasm']);
     await a.verificar(s, { exigirCorte: false });
   });
 
