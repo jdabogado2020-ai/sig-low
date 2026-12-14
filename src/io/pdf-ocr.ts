@@ -103,6 +103,16 @@ function crearLienzoOcrNavegador(ancho: number, alto: number): LienzoOcr {
 }
 
 /**
+ * Intención de dibujo de las páginas que van al OCR. Con 'display' (la de pantalla), pdf.js avanza el dibujo con
+ * requestAnimationFrame, que Chrome no da en una pestaña oculta: si quien usa Sig-Low cambia de pestaña mientras se lee un PDF
+ * escaneado, el dibujo y el OCR se pausan, y tras 2 minutos en una página la lectura vence (TIEMPO_AGOTADO). Con 'print', pdf.js
+ * avanza con microtareas y el dibujo sigue con la pestaña oculta. Las anotaciones van apagadas (modoAnotaciones), así que la
+ * intención no cambia lo que se dibuja de ellas. La lectura (pdf-read) y el tachado (pdf-tachar) usan esta misma función: las
+ * dos ven el mismo dibujo y el texto reconocido coincide.
+ */
+export const INTENCION_OCR = 'print';
+
+/**
  * Dibuja la página a la escala del OCR (fondo blanco, sin anotaciones) y la reconoce. Devuelve las palabras y la escala usada:
  * las cajas están en píxeles de esa escala.
  */
@@ -116,7 +126,7 @@ export async function reconocerPagina(pagina: PaginaDibujable, motor: MotorOcr, 
   try {
     l.ctx.fillStyle = '#ffffff';
     l.ctx.fillRect(0, 0, l.ancho, l.alto);
-    await pagina.render({ canvasContext: l.ctx, canvas: l.canvas, viewport: vista, annotationMode: opciones.modoAnotaciones ?? 0 }).promise;
+    await pagina.render({ canvasContext: l.ctx, canvas: l.canvas, viewport: vista, intent: INTENCION_OCR, annotationMode: opciones.modoAnotaciones ?? 0 }).promise;
     const d = l.ctx.getImageData(0, 0, l.ancho, l.alto).data;
     rgba = d instanceof Uint8ClampedArray ? d : new Uint8ClampedArray(d.buffer, d.byteOffset, d.byteLength);
   } finally {

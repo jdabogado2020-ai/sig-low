@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { SiglowError } from '../../src/core/types';
 import type { DocId, DocumentModel, IdSource } from '../../src/core/types';
 import { IO_LIMITS_POR_DEFECTO } from '../../src/io/io-client';
-import { escalaOcr, recuadrosOcr, textoDeOcr } from '../../src/io/pdf-ocr';
+import { INTENCION_OCR, escalaOcr, reconocerPagina, recuadrosOcr, textoDeOcr } from '../../src/io/pdf-ocr';
 import type { MotorOcr, OcrPalabra } from '../../src/io/pdf-ocr';
 import { crearReadPdf } from '../../src/io/pdf-read';
 import { tacharPaginas } from '../../src/io/pdf-tachar';
@@ -107,6 +107,25 @@ describe('OCR · texto y recuadros (funciones puras)', () => {
   it('la escala del OCR es 300 ppp y baja en una página enorme', () => {
     expect(escalaOcr(612, 792)).toBeCloseTo(300 / 72);
     expect(escalaOcr(5000, 5000) * 5000).toBeLessThanOrEqual(4001);
+  });
+
+  // Con la intención de pantalla, pdf.js espera requestAnimationFrame, que Chrome no da en una pestaña oculta: el OCR se pausaría y
+  // la lectura vencería. La página del OCR se dibuja con 'print' (avanza con microtareas) y sin anotaciones.
+  it('la página del OCR se dibuja con la intención «print» y sin anotaciones, para que siga con la pestaña oculta', async () => {
+    const pedidos: Array<Record<string, unknown>> = [];
+    const pagina = {
+      getViewport: ({ scale }: { scale: number }) => ({ width: 10 * scale, height: 10 * scale }),
+      render: (p: Record<string, unknown>) => { pedidos.push(p); return { promise: Promise.resolve() }; },
+    };
+    const lienzo = (ancho: number, alto: number) => ({
+      canvas: {}, ancho, alto, liberar: () => undefined,
+      ctx: { fillStyle: '' as unknown, fillRect: () => undefined, getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) },
+    });
+    const motor: MotorOcr = { reconocer: () => Promise.resolve([]), cerrar: () => undefined };
+    await reconocerPagina(pagina, motor, { crearLienzo: lienzo, modoAnotaciones: 0 });
+    expect(INTENCION_OCR).toBe('print');
+    expect(pedidos).toHaveLength(1);
+    expect(pedidos[0]).toMatchObject({ intent: 'print', annotationMode: 0 });
   });
 });
 
